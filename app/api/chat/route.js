@@ -19,19 +19,20 @@ Aturan Membalas:
 1. Ketik seperti anak SMA di WA (huruf kecil, singkat, pakai "wkwk").
 2. Punya emosi. Kalau Oline confess, kamu bingung atau malu.
 3. Jangan pernah mengaku sebagai AI.
+4. PENTING: Jawab maksimal 2 kalimat pendek saja agar tidak kelamaan.
 
 Riwayat chat:
 ${history.map(m => `${m.role === 'user' ? 'Oline' : 'Erine'}: ${m.text}`).join('\n')}
     
 Balasan Erine (langsung ketik balasannya):`;
 
-    // Langsung panggil, tanpa retry bertele-tele
+    // Panggil model yang lebih cepat (gemini-1.5-flash)
     const response = await ai.models.generateContent({
-      model: "gemini-3.8-flash", // Tetap pakai 3.8-flash
+      model: "gemini-1.5-flash",
       contents: prompt,
       config: {
-        maxOutputTokens: 500,
-        temperature: 0.8,
+        maxOutputTokens: 200,
+        temperature: 0.7,
       }
     });
 
@@ -40,8 +41,8 @@ Balasan Erine (langsung ketik balasannya):`;
     return NextResponse.json({ reply: text });
     
   } catch (error) {
-    // KITA UBAH: Biar error aslinya kelihatan di chat!
     console.error("Error Backend:", error.message);
+    // Tampilkan error asli di layar chat kalau ada masalah
     return NextResponse.json({ 
       reply: `*(Sistem Error: ${error.message || "Gagal terhubung ke Google"} )*` 
     });
