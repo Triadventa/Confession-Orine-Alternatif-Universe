@@ -9,7 +9,7 @@ export default function Home() {
 
   const sendMessage = async (e) => {
     e.preventDefault();
-    if (!input.trim()) return;
+    if (!input.trim() || loading) return;
 
     const newMessages = [...messages, { role: "user", text: input }];
     setMessages(newMessages);
@@ -22,12 +22,18 @@ export default function Home() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ history: newMessages }),
       });
+      
+      // Jika server error (500), langsung lempar error
+      if (!res.ok) throw new Error("Server Error");
+      
       const data = await res.json();
       setMessages([...newMessages, { role: "erine", text: data.reply }]);
+      
     } catch (error) {
-      setMessages([...newMessages, { role: "erine", text: "*(Sinyal putus...)*" }]);
+      setMessages([...newMessages, { role: "erine", text: "*(Koneksi ke Erine terputus. Coba kirim lagi ya...)*" }]);
+    } finally {
+      setLoading(false); // Pastikan loading selalu berhenti
     }
-    setLoading(false);
   };
 
   return (
@@ -47,8 +53,9 @@ export default function Home() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="Ketik pesan..."
+          disabled={loading}
         />
-        <button type="submit">Kirim</button>
+        <button type="submit" disabled={loading}>Kirim</button>
       </form>
     </div>
   );
