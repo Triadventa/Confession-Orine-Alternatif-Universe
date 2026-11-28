@@ -12,31 +12,49 @@ export default function Home() {
     if (!input.trim() || loading) return;
 
     const newMessages = [...messages, { role: "user", text: input }];
-    setMessages(newMessages);
+    setMessages([...newMessages, { role: "erine", text: "" }]); // Siapkan bubble kosong untuk Erine
     setInput("");
     setLoading(true);
 
     try {
-      // Batas waktu 20 detik
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 20000);
-
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ history: newMessages }),
-        signal: controller.signal
       });
       
-      clearTimeout(timeoutId);
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || "Server Error");
+      }
       
-      if (!res.ok) throw new Error("Server Error");
-      
-      const data = await res.json();
-      setMessages([...newMessages, { role: "erine", text: data.reply }]);
+      // Baca data streaming
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let done = false;
+      let erineText = "";
+
+      while (!done) {
+        const { value, done: readerDone } = await reader.read();
+        done = readerDone;
+        if (value) {
+          const chunk = decoder.decode(value, { stream: true });
+          erineText += chunk;
+          // Update bubble chat Erine secara real-time
+          setMessages((prev) => {
+            const updated = [...prev];
+            updated[updated.length - 1] = { role: "erine", text: erineText };
+            return updated;
+          });
+        }
+      }
       
     } catch (error) {
-      setMessages([...newMessages, { role: "erine", text: "*(Erine kelamaan mikir / koneksi terputus. Coba chat lagi ya...)*" }]);
+      setMessages((prev) => {
+        const updated = [...prev];
+        updated[updated.length - 1] = { role: "erine", text: `*(Error: ${error.message})*` };
+        return updated;
+      });
     } finally {
       setLoading(false);
     }
@@ -51,7 +69,9 @@ export default function Home() {
             {msg.text}
           </div>
         ))}
-        {loading && <div className="message erine">*(Erine sedang mengetik...)*</div>}
+        {loading && !messages[messages.length - 1]?.text && (
+          <div className="message erine">*(Erine sedang mengetik...)*</div>
+        )}
       </div>
       <form onSubmit={sendMessage} className="input-area">
         <input
