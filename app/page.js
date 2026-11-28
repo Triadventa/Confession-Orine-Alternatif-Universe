@@ -17,22 +17,29 @@ export default function Home() {
     setLoading(true);
 
     try {
+      // Kita pasang batas waktu 15 detik
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 15000);
+
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ history: newMessages }),
+        signal: controller.signal
       });
       
-      // Jika server error (500), langsung lempar error
+      clearTimeout(timeoutId);
+      
       if (!res.ok) throw new Error("Server Error");
       
       const data = await res.json();
       setMessages([...newMessages, { role: "erine", text: data.reply }]);
       
     } catch (error) {
-      setMessages([...newMessages, { role: "erine", text: "*(Koneksi ke Erine terputus. Coba kirim lagi ya...)*" }]);
+      // Kalau error atau kelamaan, munculkan pesan ini
+      setMessages([...newMessages, { role: "erine", text: "*(Erine kelamaan mikir / koneksi terputus. Coba chat lagi ya...)*" }]);
     } finally {
-      setLoading(false); // Pastikan loading selalu berhenti
+      setLoading(false); // Selalu matikan loading
     }
   };
 
