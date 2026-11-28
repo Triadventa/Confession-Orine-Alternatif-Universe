@@ -17,9 +17,9 @@ export default function Home() {
     setLoading(true);
 
     try {
-      // Kita pasang batas waktu 15 detik
+      // Batas waktu 20 detik
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 15000);
+      const timeoutId = setTimeout(() => controller.abort(), 20000);
 
       const res = await fetch("/api/chat", {
         method: "POST",
@@ -36,10 +36,9 @@ export default function Home() {
       setMessages([...newMessages, { role: "erine", text: data.reply }]);
       
     } catch (error) {
-      // Kalau error atau kelamaan, munculkan pesan ini
       setMessages([...newMessages, { role: "erine", text: "*(Erine kelamaan mikir / koneksi terputus. Coba chat lagi ya...)*" }]);
     } finally {
-      setLoading(false); // Selalu matikan loading
+      setLoading(false);
     }
   };
 
