@@ -27,7 +27,7 @@ Balasan Erine (langsung ketik balasannya):`;
 
     // Paksa pakai model yang disarankan Google sebelumnya
     const response = await ai.models.generateContent({
-      model: "gemini-3.8-flash",
+      model: "gemini-1.5-flash",
       contents: prompt,
       config: {
         maxOutputTokens: 150, // Batasi panjang biar ga kelamaan mikir
