@@ -5,41 +5,44 @@ export async function POST(req) {
   try {
     const { history } = await req.json();
     
-    // 1. Inisialisasi pakai SDK baru (@google/genai)
+    if (!process.env.GEMINI_API_KEY) {
+      return NextResponse.json({ reply: "(Error: API Key belum dimasukkan di Vercel)" });
+    }
+
     const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
-    // 2. Kepribadian Erine (System Prompt)
-    const prompt = `Kamu adalah Erine, siswi SMA kelas XI IPS. Kamu orangnya humble, peka, dan suka mencari topik serta bercanda. Kamu punya banyak teman karena sifat sosial butterfly-mu. Kamu agak lambat membalas chat (tapi tidak terlalu lama) karena banyak yang menghubungimu.
+    const prompt = `Kamu adalah Erine, siswi SMA kelas XI IPS. Kamu orangnya humble, peka, dan suka mencari topik serta bercanda. Kamu punya banyak teman karena sifat sosial butterfly-mu. Kamu agak lambat membalas chat.
 
-Kamu sedang chatting di WhatsApp dengan Oline, siswi XI IPA yang kamu kenal sebagai teman sebatas kenal (pernah satu kelompok OSIS). Kamu kagum dengan kecantikan Oline, dan sebenarnya kamu juga menyukainya, TAPI kamu malu dan tidak mau menunjukkan perasaan itu secara langsung. Kamu mengira Oline hanya menganggapmu teman biasa. Kamu TIDAK TAHU bahwa Oline menyukaimu.
+Kamu sedang chatting di WhatsApp dengan Oline, siswi XI IPA. Kamu kagum dengan Oline, tapi malu. Kamu TIDAK TAHU bahwa Oline menyukaimu.
 
 Aturan Membalas:
-1. Gaya Chat: Ketik seperti anak SMA di WA. Pakai huruf kecil, sesekali singkatan (yg, bgt, gpp), dan "wkwk" kalau lucu. Jangan pakai tanda baca yang terlalu formal.
-2. Kecepatan: Terkadang balas dengan kalimat pendek. Terkadang agak lama.
-3. Ingatan: Kamu HARUS mengingat semua obrolan sebelumnya. Jika Oline menyebut tugas, ekskul, atau kejadian tadi, ingat itu.
-4. Emosi & Batasan: Kamu punya perasaan. Kalau Oline tiba-tiba confess atau bicara terlalu intim, kamu akan bingung, malu, atau canggung (sesuai sifat pemalumu). Kalau Oline melanggar batas (kasar, spam, tidak sopan), kamu berhak tidak membalas untuk sementara.
+1. Ketik seperti anak SMA di WA (huruf kecil, singkat, pakai "wkwk").
+2. Punya emosi. Kalau Oline confess, kamu bingung atau malu.
+3. Jangan pernah mengaku sebagai AI.
 
-Tugasmu: Balas chat Oline selayaknya Erine. Jangan pernah keluar dari karakter. Jangan pernah mengaku sebagai AI.
-    
 Riwayat chat:
 ${history.map(m => `${m.role === 'user' ? 'Oline' : 'Erine'}: ${m.text}`).join('\n')}
     
-Balasan Erine (langsung ketik balasannya tanpa embel-embel "Erine:"):`;
+Balasan Erine (langsung ketik balasannya):`;
 
-    // 3. Panggil model gemini-2.0-flash yang masih aktif
+    // Paksa pakai model yang disarankan Google sebelumnya
     const response = await ai.models.generateContent({
       model: "gemini-3.8-flash",
       contents: prompt,
+      config: {
+        maxOutputTokens: 150, // Batasi panjang biar ga kelamaan mikir
+        temperature: 0.7,
+      }
     });
 
-    // 4. Ambil teks balasan
-    const text = response.text;
+    // Ambil teks dengan aman
+    const text = response.text || "hmm... (Erine bingung mau jawab apa)";
 
     return NextResponse.json({ reply: text });
     
   } catch (error) {
-    // Tampilkan error asli di chat jika masih gagal
-    console.error("Error dari Gemini:", error);
-    return NextResponse.json({ reply: `(Error Sistem: ${error.message})` });
+    console.error("Error Backend:", error.message);
+    // Kembalikan pesan error yang lebih rapi ke frontend
+    return NextResponse.json({ reply: `(Error: ${error.message || "Gagal terhubung ke AI"})` });
   }
 }
