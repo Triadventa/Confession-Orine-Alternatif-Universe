@@ -28,7 +28,7 @@ Balasan Erine (langsung ketik balasannya tanpa embel-embel "Erine:"):`;
 
     // 3. Panggil model gemini-2.0-flash yang masih aktif
     const response = await ai.models.generateContent({
-      model: "gemini-2.0-flash",
+      model: "gemini-3.8-flash",
       contents: prompt,
     });
 
