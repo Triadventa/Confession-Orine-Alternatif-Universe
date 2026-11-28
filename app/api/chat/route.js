@@ -25,24 +25,40 @@ ${history.map(m => `${m.role === 'user' ? 'Oline' : 'Erine'}: ${m.text}`).join('
     
 Balasan Erine (langsung ketik balasannya):`;
 
-    // Paksa pakai model yang disarankan Google sebelumnya
-    const response = await ai.models.generateContent({
-      model: "gemini-3.8-flash",
-      contents: prompt,
-      config: {
-        maxOutputTokens: 150, // Batasi panjang biar ga kelamaan mikir
-        temperature: 0.7,
-      }
-    });
+    // --- FITUR AUTO-RETRY UNTUK ERROR 503 ---
+    let response;
+    let maxRetries = 3;
+    let delay = 2000; // Mulai dari 2 detik
 
-    // Ambil teks dengan aman
+    for (let i = 0; i < maxRetries; i++) {
+      try {
+        response = await ai.models.generateContent({
+          model: "gemini-3.8-flash",
+          contents: prompt,
+          config: {
+            maxOutputTokens: 150,
+            temperature: 0.7,
+          }
+        });
+        break; // Kalau sukses, keluar dari loop
+      } catch (error) {
+        // Kalau error 503 (Server penuh) dan bukan percobaan terakhir, tunggu lalu coba lagi
+        if (error.message.includes("503") && i < maxRetries - 1) {
+          console.log(`Server Google penuh, mencoba lagi dalam ${delay/1000} detik...`);
+          await new Promise(resolve => setTimeout(resolve, delay));
+          delay *= 2; // Waktu tunggu dilipatgandakan (2s, 4s, 8s)
+        } else {
+          throw error; // Lempar error kalau bukan 503 atau sudah mentok
+        }
+      }
+    }
+
     const text = response.text || "hmm... (Erine bingung mau jawab apa)";
 
     return NextResponse.json({ reply: text });
     
   } catch (error) {
     console.error("Error Backend:", error.message);
-    // Kembalikan pesan error yang lebih rapi ke frontend
-    return NextResponse.json({ reply: `(Error: ${error.message || "Gagal terhubung ke AI"})` });
+    return NextResponse.json({ reply: `(Maaf ya, ini Lana.. Erine lagi ngerjain tugas. ntar aja chat lagi)` });
   }
 }
