@@ -6,7 +6,7 @@ export async function POST(req) {
     
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
-      return new Response(JSON.stringify({ reply: "aloo, ini lana..." }), { status: 200 });
+      return new Response(JSON.stringify({ reply: "aloo, ini lana temennya erine.." }), { status: 200 });
     }
 
     const ai = new GoogleGenAI({ apiKey });
@@ -31,46 +31,45 @@ Balasan Erine (langsung ketik balasannya):`;
 
     for (const modelName of models) {
       try {
-        const response = await ai.models.generateContent({
-          model: modelName,
-          contents: prompt,
-          config: { maxOutputTokens: 300, temperature: 0.7 }
-        });
+        // KITA PASANG BATAS WAKTU 8 DETIK PER MODEL
+        const response = await Promise.race([
+          ai.models.generateContent({
+            model: modelName,
+            contents: prompt,
+            config: { maxOutputTokens: 300, temperature: 0.7 }
+          }),
+          new Promise((_, reject) => 
+            setTimeout(() => reject(new Error("TIMEOUT")), 8000) // 8000ms = 8 detik
+          )
+        ]);
         
-        if (response.text) {
+        if (response && response.text) {
           text = response.text;
-          break; // Sukses, keluar dari loop
+          break; 
         }
       } catch (error) {
-        // Abaikan error 503/404, biarkan loop lanjut ke model berikutnya
-        if (!error.message.includes("503") && !error.message.includes("404") && !error.message.includes("UNAVAILABLE")) {
-          throw error; 
-        }
+        console.log(`Model ${modelName} gagal atau timeout.`);
+        // Lanjut ke model berikutnya
       }
     }
 
-    // --- LOGIKA LANA (JIKA SERVER GOOGLE DOWN) ---
+    // --- LOGIKA LANA (JIKA SERVER GOOGLE DOWN ATAU TIMEOUT) ---
     if (!text) {
-      // Hitung berapa banyak chat user berturut-turut di akhir history
       let userSpamCount = 0;
       for (let i = history.length - 1; i >= 0; i--) {
         if (history[i].role === 'user') {
           userSpamCount++;
         } else {
-          break; // Berhenti kalau ketemu chat Erine/Lana sebelumnya
+          break;
         }
       }
 
       let lanaReply = "";
-
       if (userSpamCount === 1) {
-        // Chat pertama pas server down
         lanaReply = "aloo, ini lana temennya erine.. erine lgi nugas cuyy, ntar chat lagi yaa";
       } else if (userSpamCount === 2) {
-        // Chat kedua pas server masih down
         lanaReply = "ehh oline ya? erine beneran lagi fokus nugas nih, jgn diganggu duluu";
       } else {
-        // Chat ketiga dan seterusnya (Lana marah)
         lanaReply = "olineee, sabar dongg! erine baru mau ngerjain tugasnya udah di-chat terus aja. nanti kalo udah kelar aku suruh bales deh 🙄";
       }
 
@@ -84,7 +83,6 @@ Balasan Erine (langsung ketik balasannya):`;
     });
 
   } catch (error) {
-    // Jika error fatal (misal API key salah), tetap tampilkan Lana
     return new Response(JSON.stringify({ reply: "aloo, ini lana temennya erine.. erine lgi nugas cuyy, ntar chat lagi yaa" }), { status: 200 });
   }
 }
