@@ -4,11 +4,14 @@ export async function POST(req) {
   try {
     const { history } = await req.json();
     
-    if (!process.env.GEMINI_API_KEY) {
+    // Pastikan API Key terbaca
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
       return new Response(JSON.stringify({ error: "API Key belum dimasukkan di Vercel" }), { status: 500 });
     }
 
-    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+    // Inisialisasi SDK baru (mendukung kunci AQ.)
+    const ai = new GoogleGenAI({ apiKey });
 
     const prompt = `Kamu adalah Erine, siswi SMA kelas XI IPS. Kamu orangnya humble, peka, dan suka mencari topik serta bercanda. Kamu punya banyak teman karena sifat sosial butterfly-mu. Kamu agak lambat membalas chat.
 
@@ -23,55 +26,22 @@ Aturan Membalas:
 Riwayat chat:
 ${history.map(m => `${m.role === 'user' ? 'Oline' : 'Erine'}: ${m.text}`).join('\n')}
     
-Balasan Erine (langsung ketik balasannya tanpa embel-embel "Erine:"):`;
+Balasan Erine (langsung ketik balasannya):`;
 
-    // DAFTAR MODEL (Dari yang paling baru ke cadangan)
-    const models = ["gemini-3.8-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
-    let response = null;
-    let lastError = null;
-
-    // Coba satu per satu
-    for (const modelName of models) {
-      try {
-        console.log(`Mencoba model: ${modelName}`);
-        response = await ai.models.generateContentStream({
-          model: modelName,
-          contents: prompt,
-          config: { maxOutputTokens: 300, temperature: 0.7 }
-        });
-        break; // Kalau sukses, langsung keluar loop
-      } catch (error) {
-        console.log(`Model ${modelName} gagal: ${error.message}`);
-        lastError = error;
-        // Kalau error 503, lanjut coba model berikutnya
-        if (error.message.includes("503")) continue;
-        else throw error; // Kalau error lain, berhenti
-      }
-    }
-
-    if (!response) throw lastError;
-
-    const stream = new ReadableStream({
-      async start(controller) {
-        try {
-          for await (const chunk of response) {
-            const text = chunk.text();
-            if (text) controller.enqueue(new TextEncoder().encode(text));
-          }
-          controller.close();
-        } catch (error) {
-          controller.enqueue(new TextEncoder().encode("\n*(Sinyal terputus)*"));
-          controller.close();
-        }
-      }
+    // Panggil model (tetap pakai 3.8-flash)
+    const response = await ai.models.generateContent({
+      model: "gemini-3.8-flash",
+      contents: prompt,
+      config: { maxOutputTokens: 300, temperature: 0.7 }
     });
 
-    return new Response(stream, {
-      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    const text = response.text || "hmm...";
+    return new Response(JSON.stringify({ reply: text }), { 
+      headers: { 'Content-Type': 'application/json' } 
     });
 
   } catch (error) {
     console.error("Error Backend:", error.message);
-    return new Response(JSON.stringify({ error: "Semua server Google lagi penuh. Coba lagi nanti ya." }), { status: 503 });
+    return new Response(JSON.stringify({ error: `(Error: ${error.message})` }), { status: 500 });
   }
 }
