@@ -4,13 +4,11 @@ export async function POST(req) {
   try {
     const { history } = await req.json();
     
-    // Pastikan API Key terbaca
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
-      return new Response(JSON.stringify({ error: "API Key belum dimasukkan di Vercel" }), { status: 500 });
+      return new Response(JSON.stringify({ error: "API Key belum dimasukkan" }), { status: 500 });
     }
 
-    // Inisialisasi SDK baru (mendukung kunci AQ.)
     const ai = new GoogleGenAI({ apiKey });
 
     const prompt = `Kamu adalah Erine, siswi SMA kelas XI IPS. Kamu orangnya humble, peka, dan suka mencari topik serta bercanda. Kamu punya banyak teman karena sifat sosial butterfly-mu. Kamu agak lambat membalas chat.
@@ -28,20 +26,48 @@ ${history.map(m => `${m.role === 'user' ? 'Oline' : 'Erine'}: ${m.text}`).join('
     
 Balasan Erine (langsung ketik balasannya):`;
 
-    // Panggil model (tetap pakai 3.8-flash)
-    const response = await ai.models.generateContent({
-      model: "gemini-3.8-flash",
-      contents: prompt,
-      config: { maxOutputTokens: 300, temperature: 0.7 }
-    });
+    // DAFTAR MODEL DARURAT (Jika 3.8 penuh, coba yang lain)
+    const models = ["gemini-3.8-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
+    let text = null;
+    let lastError = null;
 
-    const text = response.text || "hmm...";
+    for (const modelName of models) {
+      try {
+        console.log(`Mencoba model: ${modelName}`);
+        const response = await ai.models.generateContent({
+          model: modelName,
+          contents: prompt,
+          config: { maxOutputTokens: 300, temperature: 0.7 }
+        });
+        
+        // Jika berhasil, simpan teks dan hentikan pencarian
+        if (response.text) {
+          text = response.text;
+          break; 
+        }
+      } catch (error) {
+        console.error(`Gagal di ${modelName}:`, error.message);
+        lastError = error;
+        // Jika error 503 (penuh), lanjut ke model berikutnya
+        if (error.message.includes("503") || error.message.includes("UNAVAILABLE")) {
+          continue; 
+        } else {
+          throw error; // Jika error lain (misal Key salah), berhenti
+        }
+      }
+    }
+
+    // Jika semua model gagal
+    if (!text) {
+      throw new Error("Semua server Google sedang penuh. Coba lagi nanti ya.");
+    }
+
     return new Response(JSON.stringify({ reply: text }), { 
       headers: { 'Content-Type': 'application/json' } 
     });
 
   } catch (error) {
     console.error("Error Backend:", error.message);
-    return new Response(JSON.stringify({ error: `(Error: ${error.message})` }), { status: 500 });
+    return new Response(JSON.stringify({ error: `(Sistem: ${error.message})` }), { status: 500 });
   }
 }
