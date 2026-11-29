@@ -12,7 +12,7 @@ export default function Home() {
     if (!input.trim() || loading) return;
 
     const newMessages = [...messages, { role: "user", text: input }];
-    setMessages([...newMessages, { role: "erine", text: "" }]); // Siapkan bubble kosong untuk Erine
+    setMessages(newMessages);
     setInput("");
     setLoading(true);
 
@@ -23,38 +23,15 @@ export default function Home() {
         body: JSON.stringify({ history: newMessages }),
       });
       
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || "Server Error");
-      }
+      const data = await res.json();
       
-      // Baca data streaming
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let done = false;
-      let erineText = "";
-
-      while (!done) {
-        const { value, done: readerDone } = await reader.read();
-        done = readerDone;
-        if (value) {
-          const chunk = decoder.decode(value, { stream: true });
-          erineText += chunk;
-          // Update bubble chat Erine secara real-time
-          setMessages((prev) => {
-            const updated = [...prev];
-            updated[updated.length - 1] = { role: "erine", text: erineText };
-            return updated;
-          });
-        }
-      }
+      // Ambil teks balasannya, apapun bentuknya
+      let replyText = data.reply || data.error || "*(Pesan tidak terbaca)*";
+      
+      setMessages([...newMessages, { role: "erine", text: replyText }]);
       
     } catch (error) {
-      setMessages((prev) => {
-        const updated = [...prev];
-        updated[updated.length - 1] = { role: "erine", text: `*(Error: ${error.message})*` };
-        return updated;
-      });
+      setMessages([...newMessages, { role: "erine", text: "*(Koneksi ke Erine terputus. Coba kirim lagi ya...)*" }]);
     } finally {
       setLoading(false);
     }
@@ -69,9 +46,7 @@ export default function Home() {
             {msg.text}
           </div>
         ))}
-        {loading && !messages[messages.length - 1]?.text && (
-          <div className="message erine">*(Erine sedang mengetik...)*</div>
-        )}
+        {loading && <div className="message erine">*(Erine sedang mengetik...)*</div>}
       </div>
       <form onSubmit={sendMessage} className="input-area">
         <input
