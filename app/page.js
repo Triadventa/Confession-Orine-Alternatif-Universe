@@ -6,10 +6,11 @@ export default function Home() {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [lanaCount, setLanaCount] = useState(0); // Ngecek udah berapa kali Lana muncul
 
   const sendMessage = async (e) => {
     e.preventDefault();
-    if (!input.trim() || loading) return;
+    if (!input.trim()) return; // Hapus 'loading' di sini biar bisa spam chat
 
     const newMessages = [...messages, { role: "user", text: input }];
     setMessages(newMessages);
@@ -20,20 +21,25 @@ export default function Home() {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ history: newMessages }),
+        body: JSON.stringify({ history: newMessages, lanaCount: lanaCount }), // Kirim lanaCount ke backend
       });
       
       const data = await res.json();
-      
-      // Ambil teks balasannya, apapun bentuknya
       let replyText = data.reply || data.error || "*(Pesan tidak terbaca)*";
       
+      // Kalau backend bilang ini pesan Lana, tambah terus count-nya
+      if (replyText.includes("lana")) {
+        setLanaCount(prev => prev + 1);
+      } else {
+        setLanaCount(0); // Kalau Erine beneran bales, reset hitungan Lana
+      }
+
       setMessages([...newMessages, { role: "erine", text: replyText }]);
       
     } catch (error) {
       setMessages([...newMessages, { role: "erine", text: "*(Koneksi ke Erine terputus. Coba kirim lagi ya...)*" }]);
     } finally {
-      setLoading(false);
+      setLoading(false); // Bikin loading mati lagi
     }
   };
 
@@ -54,9 +60,8 @@ export default function Home() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="Ketik pesan..."
-          disabled={loading}
         />
-        <button type="submit" disabled={loading}>Kirim</button>
+        <button type="submit">Kirim</button>
       </form>
     </div>
   );
