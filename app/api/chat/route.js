@@ -25,30 +25,44 @@ ${history.map(m => `${m.role === 'user' ? 'Oline' : 'Erine'}: ${m.text}`).join('
     
 Balasan Erine (langsung ketik balasannya tanpa embel-embel "Erine:"):`;
 
-    // PAKAI STREAMING AGAR TIDAK NYANGKUT
-    const response = await ai.models.generateContentStream({
-      model: "gemini-3.8-flash",
-      contents: prompt,
-      config: {
-        maxOutputTokens: 300,
-        temperature: 0.7,
-      }
-    });
+    let response;
+    let maxRetries = 4; // Coba sampai 4 kali
+    let delay = 2000; // Mulai tunggu 2 detik
 
-    // Buat ReadableStream untuk mengirim teks sedikit demi sedikit
+    for (let i = 0; i < maxRetries; i++) {
+      try {
+        response = await ai.models.generateContentStream({
+          model: "gemini-3.8-flash",
+          contents: prompt,
+          config: {
+            maxOutputTokens: 300,
+            temperature: 0.7,
+          }
+        });
+        break; // Kalau sukses, keluar dari loop
+      } catch (error) {
+        // Kalau error 503 (Server Penuh) dan belum mentok, tunggu lalu coba lagi
+        if (error.message.includes("503") && i < maxRetries - 1) {
+          console.log(`Server Google penuh. Mencoba lagi dalam ${delay/1000} detik...`);
+          await new Promise(resolve => setTimeout(resolve, delay));
+          delay *= 2; // Waktu tunggu jadi 2s, 4s, 8s
+        } else {
+          throw error; // Lempar error kalau udah mentok atau bukan 503
+        }
+      }
+    }
+
     const stream = new ReadableStream({
       async start(controller) {
         try {
           for await (const chunk of response) {
             const text = chunk.text();
             if (text) {
-              // Kirim potongan teks ke frontend
               controller.enqueue(new TextEncoder().encode(text));
             }
           }
           controller.close();
         } catch (error) {
-          console.error("Error Stream:", error);
           controller.enqueue(new TextEncoder().encode("\n*(Sinyal terputus)*"));
           controller.close();
         }
@@ -61,6 +75,7 @@ Balasan Erine (langsung ketik balasannya tanpa embel-embel "Erine:"):`;
 
   } catch (error) {
     console.error("Error Backend:", error.message);
-    return new Response(JSON.stringify({ error: error.message }), { status: 500 });
+    // Kalau udah nyoba 4x tetep gagal, baru kasih pesan manis ini
+    return new Response(JSON.stringify({ error: "Server Google lagi penuh banget. Coba chat lagi 1 menit kemudian ya!" }), { status: 503 });
   }
 }
