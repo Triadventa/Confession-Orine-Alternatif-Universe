@@ -6,7 +6,7 @@ export async function POST(req) {
     
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
-      return new Response(JSON.stringify({ error: "API Key belum dimasukkan" }), { status: 500 });
+      return new Response(JSON.stringify({ reply: "aloo, ini lana..." }), { status: 200 });
     }
 
     const ai = new GoogleGenAI({ apiKey });
@@ -26,15 +26,11 @@ ${history.map(m => `${m.role === 'user' ? 'Oline' : 'Erine'}: ${m.text}`).join('
     
 Balasan Erine (langsung ketik balasannya):`;
 
-    // DAFTAR MODEL DIPERBARUI (Hanya yang masih aktif di Google)
-    // Kita pakai 3.8-flash dulu, kalau penuh pindah ke 1.5-flash
     const models = ["gemini-3.8-flash", "gemini-1.5-flash"]; 
     let text = null;
-    let lastError = null;
 
     for (const modelName of models) {
       try {
-        console.log(`Mencoba model: ${modelName}`);
         const response = await ai.models.generateContent({
           model: modelName,
           contents: prompt,
@@ -43,23 +39,44 @@ Balasan Erine (langsung ketik balasannya):`;
         
         if (response.text) {
           text = response.text;
-          break; // Kalau sukses, langsung berhenti nyari
+          break; // Sukses, keluar dari loop
         }
       } catch (error) {
-        console.error(`Gagal di ${modelName}:`, error.message);
-        lastError = error;
-        
-        // Jika error 503 (Penuh) ATAU 404 (Model tidak ada), coba model berikutnya
-        if (error.message.includes("503") || error.message.includes("404") || error.message.includes("UNAVAILABLE")) {
-          continue; 
-        } else {
-          throw error; // Kalau API Key salah, langsung berhenti
+        // Abaikan error 503/404, biarkan loop lanjut ke model berikutnya
+        if (!error.message.includes("503") && !error.message.includes("404") && !error.message.includes("UNAVAILABLE")) {
+          throw error; 
         }
       }
     }
 
+    // --- LOGIKA LANA (JIKA SERVER GOOGLE DOWN) ---
     if (!text) {
-      throw new Error("Semua server Google sedang penuh atau sibuk. Coba lagi nanti ya.");
+      // Hitung berapa banyak chat user berturut-turut di akhir history
+      let userSpamCount = 0;
+      for (let i = history.length - 1; i >= 0; i--) {
+        if (history[i].role === 'user') {
+          userSpamCount++;
+        } else {
+          break; // Berhenti kalau ketemu chat Erine/Lana sebelumnya
+        }
+      }
+
+      let lanaReply = "";
+
+      if (userSpamCount === 1) {
+        // Chat pertama pas server down
+        lanaReply = "aloo, ini lana temennya erine.. erine lgi nugas cuyy, ntar chat lagi yaa";
+      } else if (userSpamCount === 2) {
+        // Chat kedua pas server masih down
+        lanaReply = "ehh oline ya? erine beneran lagi fokus nugas nih, jgn diganggu duluu";
+      } else {
+        // Chat ketiga dan seterusnya (Lana marah)
+        lanaReply = "olineee, sabar dongg! erine baru mau ngerjain tugasnya udah di-chat terus aja. nanti kalo udah kelar aku suruh bales deh 🙄";
+      }
+
+      return new Response(JSON.stringify({ reply: lanaReply }), { 
+        headers: { 'Content-Type': 'application/json' } 
+      });
     }
 
     return new Response(JSON.stringify({ reply: text }), { 
@@ -67,7 +84,7 @@ Balasan Erine (langsung ketik balasannya):`;
     });
 
   } catch (error) {
-    console.error("Error Backend:", error.message);
-    return new Response(JSON.stringify({ error: `(Sistem: ${error.message})` }), { status: 500 });
+    // Jika error fatal (misal API key salah), tetap tampilkan Lana
+    return new Response(JSON.stringify({ reply: "aloo, ini lana temennya erine.. erine lgi nugas cuyy, ntar chat lagi yaa" }), { status: 200 });
   }
 }
