@@ -26,8 +26,9 @@ ${history.map(m => `${m.role === 'user' ? 'Oline' : 'Erine'}: ${m.text}`).join('
     
 Balasan Erine (langsung ketik balasannya):`;
 
-    // DAFTAR MODEL DARURAT (Jika 3.8 penuh, coba yang lain)
-    const models = ["gemini-3.8-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
+    // DAFTAR MODEL DIPERBARUI (Hanya yang masih aktif di Google)
+    // Kita pakai 3.8-flash dulu, kalau penuh pindah ke 1.5-flash
+    const models = ["gemini-3.8-flash", "gemini-1.5-flash"]; 
     let text = null;
     let lastError = null;
 
@@ -40,26 +41,25 @@ Balasan Erine (langsung ketik balasannya):`;
           config: { maxOutputTokens: 300, temperature: 0.7 }
         });
         
-        // Jika berhasil, simpan teks dan hentikan pencarian
         if (response.text) {
           text = response.text;
-          break; 
+          break; // Kalau sukses, langsung berhenti nyari
         }
       } catch (error) {
         console.error(`Gagal di ${modelName}:`, error.message);
         lastError = error;
-        // Jika error 503 (penuh), lanjut ke model berikutnya
-        if (error.message.includes("503") || error.message.includes("UNAVAILABLE")) {
+        
+        // Jika error 503 (Penuh) ATAU 404 (Model tidak ada), coba model berikutnya
+        if (error.message.includes("503") || error.message.includes("404") || error.message.includes("UNAVAILABLE")) {
           continue; 
         } else {
-          throw error; // Jika error lain (misal Key salah), berhenti
+          throw error; // Kalau API Key salah, langsung berhenti
         }
       }
     }
 
-    // Jika semua model gagal
     if (!text) {
-      throw new Error("Semua server Google sedang penuh. Coba lagi nanti ya.");
+      throw new Error("Semua server Google sedang penuh atau sibuk. Coba lagi nanti ya.");
     }
 
     return new Response(JSON.stringify({ reply: text }), { 
