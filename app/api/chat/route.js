@@ -25,41 +25,38 @@ ${history.map(m => `${m.role === 'user' ? 'Oline' : 'Erine'}: ${m.text}`).join('
     
 Balasan Erine (langsung ketik balasannya tanpa embel-embel "Erine:"):`;
 
-    let response;
-    let maxRetries = 4; // Coba sampai 4 kali
-    let delay = 2000; // Mulai tunggu 2 detik
+    // DAFTAR MODEL (Dari yang paling baru ke cadangan)
+    const models = ["gemini-3.8-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
+    let response = null;
+    let lastError = null;
 
-    for (let i = 0; i < maxRetries; i++) {
+    // Coba satu per satu
+    for (const modelName of models) {
       try {
+        console.log(`Mencoba model: ${modelName}`);
         response = await ai.models.generateContentStream({
-          model: "gemini-3.8-flash",
+          model: modelName,
           contents: prompt,
-          config: {
-            maxOutputTokens: 300,
-            temperature: 0.7,
-          }
+          config: { maxOutputTokens: 300, temperature: 0.7 }
         });
-        break; // Kalau sukses, keluar dari loop
+        break; // Kalau sukses, langsung keluar loop
       } catch (error) {
-        // Kalau error 503 (Server Penuh) dan belum mentok, tunggu lalu coba lagi
-        if (error.message.includes("503") && i < maxRetries - 1) {
-          console.log(`Server Google penuh. Mencoba lagi dalam ${delay/1000} detik...`);
-          await new Promise(resolve => setTimeout(resolve, delay));
-          delay *= 2; // Waktu tunggu jadi 2s, 4s, 8s
-        } else {
-          throw error; // Lempar error kalau udah mentok atau bukan 503
-        }
+        console.log(`Model ${modelName} gagal: ${error.message}`);
+        lastError = error;
+        // Kalau error 503, lanjut coba model berikutnya
+        if (error.message.includes("503")) continue;
+        else throw error; // Kalau error lain, berhenti
       }
     }
+
+    if (!response) throw lastError;
 
     const stream = new ReadableStream({
       async start(controller) {
         try {
           for await (const chunk of response) {
             const text = chunk.text();
-            if (text) {
-              controller.enqueue(new TextEncoder().encode(text));
-            }
+            if (text) controller.enqueue(new TextEncoder().encode(text));
           }
           controller.close();
         } catch (error) {
@@ -75,7 +72,6 @@ Balasan Erine (langsung ketik balasannya tanpa embel-embel "Erine:"):`;
 
   } catch (error) {
     console.error("Error Backend:", error.message);
-    // Kalau udah nyoba 4x tetep gagal, baru kasih pesan manis ini
-    return new Response(JSON.stringify({ error: "Server Google lagi penuh banget. Coba chat lagi 1 menit kemudian ya!" }), { status: 503 });
+    return new Response(JSON.stringify({ error: "Semua server Google lagi penuh. Coba lagi nanti ya." }), { status: 503 });
   }
 }
